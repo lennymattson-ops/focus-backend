@@ -2,11 +2,19 @@
 
 import asyncio
 import json
+import logging
 import os
 import re
+from urllib.error import HTTPError
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
 MODEL = "gpt_5_4_mini"
+# Pinned so reruns test the same model; GPT-5.4 mini matches the evaluated prompt.
+# Override with FOCUSAI_LIVE_MODEL only if your API tier can't use it (HTTP 402).
+LIVE_MODEL = os.environ.get("FOCUSAI_LIVE_MODEL", "").strip() or "openai/gpt-5.4-mini"
+LIVE_URL = "https://api.perplexity.ai/orchestrator/v1/chat/completions"
+LOGGER = logging.getLogger("uvicorn.error")
 DIMENSIONS = ("motivation", "energy", "consistency", "risk")
 LABELS = ("high", "low", "not set")
 
@@ -156,7 +164,7 @@ def format_preview(checkin, result, mode):
     return {
         "preview_only": True,
         "source": "fixture" if mode == "fixture" else "llm",
-        "model": None if mode == "fixture" else MODEL,
+        "model": {"fixture": None, "computer": MODEL, "live": LIVE_MODEL}[mode],
         "sliders": {name: read_label(checkin, result["sliders"][name], name) for name in DIMENSIONS},
         "unfinished_tasks": tasks,
         "deadline": deadline,
@@ -190,6 +198,52 @@ async def request_model(checkin):
     return json.loads(response.text)
 
 
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        # Never forward the key or draft to a redirected endpoint.
+        return None
+
+
+def request_public_model(checkin, api_key):
+    """Send one draft (no history) to the Orchestrator API."""
+    body = {
+        "model": LIVE_MODEL,
+        "messages": [
+            {"role": "system", "content": PROMPT.removesuffix("Check-in:\n") + FORMAT_INSTRUCTIONS},
+            {"role": "user", "content": checkin},
+        ],
+        "max_completion_tokens": 4096,
+        "response_format": {
+            "type": "json_schema",
+            "json_schema": {"name": "checkinpreview", "schema": PREVIEW_SCHEMA, "strict": True},
+        },
+    }
+    request = Request(
+        LIVE_URL,
+        data=json.dumps(body).encode("utf-8"),
+        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+        method="POST",
+    )
+    with build_opener(NoRedirect()).open(request, timeout=40) as response:
+        payload = json.load(response)
+    choice = payload["choices"][0]
+    output = choice["message"].get("content") or ""
+    if choice.get("finish_reason") != "stop" or not output.strip():
+        raise ValueError("Incomplete model reply")
+    return json.loads(output)
+
+
+def provider_error_message(exc):
+    """Return only the provider's short error type and message, never the request."""
+    try:
+        error = json.loads(exc.read(4096).decode("utf-8", "replace")).get("error") or {}
+        if not isinstance(error, dict):
+            return str(error)[:300]
+        return f"{error.get('type', 'unknown')}: {str(error.get('message', ''))[:300]}"
+    except Exception:
+        return "unreadable error body"
+
+
 async def preview_ai(checkin):
     mode = os.environ.get("FOCUSAI_PREVIEW_MODE", "").strip().lower()
     if mode == "fixture":
@@ -201,11 +255,30 @@ async def preview_ai(checkin):
             "deadline": "tomorrow at noon",
             "blocker": None,
         }, mode)
-    if mode != "computer":
+    if mode not in {"computer", "live"}:
         raise PreviewDisabled()
+    if mode == "live":
+        api_key = os.environ.get("PERPLEXITY_API_KEY", "").strip()
+        if not api_key:
+            LOGGER.warning("Live AI preview needs PERPLEXITY_API_KEY in the backend terminal.")
+            raise PreviewDisabled()
     try:
-        result = await asyncio.wait_for(request_model(checkin), timeout=20)
+        if mode == "live":
+            result = await asyncio.wait_for(
+                asyncio.to_thread(request_public_model, checkin, api_key), timeout=45
+            )
+        else:
+            result = await asyncio.wait_for(request_model(checkin), timeout=20)
         return format_preview(checkin, result, mode)
+    except HTTPError as exc:
+        LOGGER.warning("Live AI preview provider returned HTTP %s.", exc.code)
+        if exc.code == 402:
+            LOGGER.warning("HTTP 402: your API tier can't use %s.", LIVE_MODEL)
+        if exc.code == 400:
+            LOGGER.warning("Provider error: %s", provider_error_message(exc))
+        exc.close()
+        raise PreviewUnavailable() from None
     except Exception:
-        # Do not expose provider messages or automatically retry a preview.
+        # Don't log secrets, check-in text, or raw provider responses.
+        LOGGER.warning("AI preview failed or returned an incomplete response.")
         raise PreviewUnavailable() from None
