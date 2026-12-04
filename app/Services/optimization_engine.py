@@ -13,6 +13,23 @@ from app.Services.drift_detector import detect_behavioral_drift
 
 MIN_WEIGHT_FLOOR = 0.08
 
+# ---------------------------------------------------------
+# Task Situations
+# Situation names come from decision_engine
+# (BLOCKER_SITUATIONS and "Clear task"). The bonus is
+# larger than the 0.20 slider bonus so a named task
+# situation outranks a slider risk.
+# ---------------------------------------------------------
+
+TASK_SITUATION_TAGS = {
+    "Waiting on someone": "prerequisite_support",
+    "Can't choose a task": "task_choice",
+    "Blocked by a thing": "blocker_workaround",
+    "Clear task": "task_start",
+}
+
+TASK_SITUATION_BONUS = 0.35
+
 
 def update_intervention_weights(
     interventions: List[Dict],
@@ -371,6 +388,11 @@ def drift_aware_score(
             and "risk_reduction" in tags
         ):
             score += 0.20
+
+        # Task situation context
+        for situation, tag in TASK_SITUATION_TAGS.items():
+            if situation in risks and tag in tags:
+                score += TASK_SITUATION_BONUS
     # -------------------------
     # Drift Bonuses
     # -------------------------

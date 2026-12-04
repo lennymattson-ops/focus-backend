@@ -18,6 +18,9 @@ LOGGER = logging.getLogger("uvicorn.error")
 DIMENSIONS = ("motivation", "energy", "consistency", "risk")
 LABELS = ("high", "low", "not set")
 BLOCKER_TYPES = ("person", "decision", "thing", "none")
+# Read-only preview: a high or low label becomes a slider value
+# past the decision engine's 0.3 / 0.7 thresholds.
+LABEL_VALUES = {"high": 0.8, "low": 0.2, "not set": 0.5}
 
 # Behavioral instructions from the standalone check-in evaluation.
 PROMPT = """Read the check-in below and report only what the text supports.
@@ -188,7 +191,7 @@ def format_preview(checkin, result, mode):
     if any(value is not None and (not isinstance(value, str) or not value.strip())
            for value in (deadline, blocker)):
         raise ValueError("Invalid deadline or blocker")
-    return {
+    preview = {
         "preview_only": True,
         "source": "fixture" if mode == "fixture" else "llm",
         "model": {"fixture": None, "computer": MODEL, "live": LIVE_MODEL}[mode],
@@ -198,6 +201,38 @@ def format_preview(checkin, result, mode):
         "blocker": blocker,
         "blocker_type": read_blocker_type(blocker, result.get("blocker_type")),
     }
+    preview["suggested_step"] = suggest_step(preview)
+    return preview
+
+
+def suggest_step(preview):
+    """Pick one intervention for the preview. Reads only; saves nothing."""
+    try:
+        from app.Services.decision_engine import analyze_behavioral_state
+        from app.Services.interventions import INTERVENTIONS
+        from app.Services.optimization_engine import select_intervention
+
+        state = {name: LABEL_VALUES[preview["sliders"][name]["label"]] for name in DIMENSIONS}
+        analysis = analyze_behavioral_state(
+            state,
+            blocker_type=preview["blocker_type"],
+            has_task=bool(preview["unfinished_tasks"]),
+        )
+        # Copies, no drift history, and no random exploration, so the same
+        # check-in always gets the same step and the real list is untouched.
+        choice = select_intervention(
+            [dict(item) for item in INTERVENTIONS], {}, analysis, exploration_rate=0
+        )
+        if not choice:
+            return None
+        return {
+            "name": choice["name"],
+            "description": choice["description"],
+            "based_on": analysis["risks"],
+        }
+    except Exception:
+        LOGGER.warning("Suggested step could not be computed; showing the interpretation only.")
+        return None
 
 
 async def request_model(checkin):

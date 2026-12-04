@@ -1,7 +1,19 @@
-def analyze_behavioral_state(state):
+# Task situations from the check-in's blocker type.
+BLOCKER_SITUATIONS = {
+    "person": "Waiting on someone",
+    "decision": "Can't choose a task",
+    "thing": "Blocked by a thing",
+}
+
+
+def analyze_behavioral_state(state, blocker_type=None, has_task=False):
     """
     Analyze behavioral state and generate
     dynamic risks/opportunities from actual metrics.
+
+    blocker_type and has_task are optional. When given,
+    one task situation is added to risks so the
+    optimizer and context memory can use it.
     """
 
     motivation = state.get("motivation", 0.5)
@@ -27,6 +39,15 @@ def analyze_behavioral_state(state):
 
     if risk > 0.7:
         risks.append("High risk")
+
+    # --------------------------
+    # Task Situation
+    # --------------------------
+
+    if blocker_type in BLOCKER_SITUATIONS:
+        risks.append(BLOCKER_SITUATIONS[blocker_type])
+    elif blocker_type == "none" and has_task:
+        risks.append("Clear task")
 
     # --------------------------
     # Opportunity Detection

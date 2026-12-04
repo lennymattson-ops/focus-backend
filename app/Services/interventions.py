@@ -21,7 +21,7 @@ INTERVENTIONS = [
         "name": "Risk Reduction",
         "description": "Remove distractions, reduce friction, or adjust environment.",
         "weight": 0.25,
-        "tags": ["risk_reduction"],
+        "tags": ["risk_reduction", "blocker_workaround"],
     },
     {
         "name": "Reflection",
@@ -33,6 +33,20 @@ INTERVENTIONS = [
         "name": "Planning",
         "description": "Create a simple plan for the next 2–3 hours.",
         "weight": 0.25,
-        "tags": ["routine", "risk_reduction"],
+        "tags": ["routine", "risk_reduction", "task_choice"],
+    },
+    {
+        "name": "Request Prerequisite",
+        "description": "Send one short message asking for the missing item you need to move forward.",
+        "weight": 0.25,
+        "tags": ["prerequisite_support"],
+    },
+    {
+        "name": "Smallest Step",
+        "description": "Do the first small, concrete action on the task, like opening the email or file.",
+        "weight": 0.25,
+        "tags": ["task_start"],
     },
 ]
+
+
