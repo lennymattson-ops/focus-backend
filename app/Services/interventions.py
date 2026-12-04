@@ -31,7 +31,7 @@ INTERVENTIONS = [
     },
     {
         "name": "Planning",
-        "description": "Create a simple plan for the next 2–3 hours.",
+        "description": "Choose which task to do first, or make a simple plan for the next 2–3 hours.",
         "weight": 0.25,
         "tags": ["routine", "risk_reduction", "task_choice"],
     },
@@ -48,5 +48,4 @@ INTERVENTIONS = [
         "tags": ["task_start"],
     },
 ]
-
 

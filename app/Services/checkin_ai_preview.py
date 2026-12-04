@@ -186,6 +186,8 @@ def read_blocker_type(blocker, raw):
 
 def format_preview(checkin, result, mode):
     tasks, deadline, blocker = (result[key] for key in ("unfinished_tasks", "deadline", "blocker"))
+    if isinstance(blocker, str):
+        blocker = unquoted(blocker) or None
     if not isinstance(tasks, list) or any(not isinstance(task, str) or not task.strip() for task in tasks):
         raise ValueError("Invalid unfinished tasks")
     if any(value is not None and (not isinstance(value, str) or not value.strip())
