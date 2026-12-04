@@ -234,14 +234,20 @@ def request_public_model(checkin, api_key):
 
 
 def provider_error_message(exc):
-    """Return only the provider's short error type and message, never the request."""
+    """Return a short excerpt of the provider's error, never the key or request."""
     try:
-        error = json.loads(exc.read(4096).decode("utf-8", "replace")).get("error") or {}
-        if not isinstance(error, dict):
-            return str(error)[:300]
-        return f"{error.get('type', 'unknown')}: {str(error.get('message', ''))[:300]}"
+        raw = exc.read(65536).decode("utf-8", "replace")
     except Exception:
         return "unreadable error body"
+    try:
+        body = json.loads(raw)
+        error = body.get("error") or body.get("detail") or body.get("message") or body
+        if isinstance(error, dict):
+            error = f"{error.get('type', 'unknown')}: {error.get('message', error)}"
+        text = str(error)
+    except Exception:
+        text = raw
+    return " ".join(text.split())[:500] or "empty error body"
 
 
 async def preview_ai(checkin):
