@@ -17,6 +17,7 @@ LIVE_URL = "https://api.perplexity.ai/orchestrator/v1/chat/completions"
 LOGGER = logging.getLogger("uvicorn.error")
 DIMENSIONS = ("motivation", "energy", "consistency", "risk")
 LABELS = ("high", "low", "not set")
+BLOCKER_TYPES = ("person", "decision", "thing", "none")
 
 # Behavioral instructions from the standalone check-in evaluation.
 PROMPT = """Read the check-in below and report only what the text supports.
@@ -34,6 +35,7 @@ For Consistency, use high only when the user reports actually following through 
 List a Deadline only when the user says or clearly indicates that a specific task they still need to do must be completed by a stated time. Tie the time to that unfinished task. Do not report a meeting time or other event time that only describes when already-completed work happened. A usual or recurring schedule (such as a Friday review), a past occurrence, or a day or time mentioned without a due requirement is not a deadline. A recurring task can still have a deadline if the user explicitly gives one for a specific unfinished occurrence. If no outstanding task has a stated due requirement, report Deadline: Not mentioned.
 For Unfinished task, list only concrete actions the user indicates they still need to do or complete. Do not turn a wish, aspiration, or desire for a better routine into a task. Do not list completed actions. If the user mentions both a wish and a separate outstanding action, list only the action. If no concrete outstanding action is stated, report Unfinished task: Not mentioned.
 For Blocker, report only what the user says or clearly indicates is preventing or delaying their next step, including a missing prerequisite or being unable to choose between actions. A feeling such as tension is not a blocker by itself, even when it is about the task. Count a feeling as a blocker only if the user indicates that it is keeping them from deciding or acting. Quote the supporting words if present; otherwise report Blocker: Not mentioned.
+For Blocker type, classify the blocker you reported: person if the next step is waiting on another person to give, send, approve, or reply with something; decision if the user can't choose between options or what to do first; thing if a tool, website, device, document, place, or other non-person obstacle is in the way; none if Blocker is Not mentioned.
 If none is given, say Not mentioned. Don't invent details.
 
 Check-in:
@@ -95,6 +97,17 @@ def normalized(text):
     return " ".join(text.casefold().replace("’", "'").split()).strip(" .!?")
 
 
+QUOTE_MARKS = "\"'“”‘’"
+
+
+def unquoted(text):
+    """Remove quote marks the model wraps around a quote; the words must still match."""
+    text = text.strip()
+    while len(text) >= 2 and text[0] in QUOTE_MARKS and text[-1] in QUOTE_MARKS:
+        text = text[1:-1].strip()
+    return text
+
+
 def shows_repeated_misses(sentence):
     if any(pattern.fullmatch(sentence) for pattern in REPEATED_MISSES):
         return True
@@ -124,6 +137,7 @@ PREVIEW_SCHEMA = object_schema({
     "deadline": NULLABLE_TEXT,
     "unfinished_tasks": {"type": "array", "items": {"type": "string"}},
     "blocker": NULLABLE_TEXT,
+    "blocker_type": {"type": "string", "enum": list(BLOCKER_TYPES)},
 })
 
 
@@ -132,6 +146,8 @@ def read_label(checkin, suggestion, dimension):
     evidence = suggestion["evidence"]
     if raw not in LABELS or (evidence is not None and not isinstance(evidence, str)):
         raise ValueError("Invalid slider suggestion")
+    if evidence is not None:
+        evidence = unquoted(evidence)
     if raw == "not set":
         return {"model_label": raw, "label": raw, "evidence": None, "reason": None}
 
@@ -154,6 +170,17 @@ def read_label(checkin, suggestion, dimension):
     return {"model_label": raw, "label": raw, "evidence": evidence, "reason": reason}
 
 
+def read_blocker_type(blocker, raw):
+    """Keep the blocker type consistent with whether a blocker was reported."""
+    if raw not in BLOCKER_TYPES:
+        raise ValueError("Invalid blocker type")
+    if blocker is None:
+        return "none"
+    if raw == "none":
+        return "unclear"
+    return raw
+
+
 def format_preview(checkin, result, mode):
     tasks, deadline, blocker = (result[key] for key in ("unfinished_tasks", "deadline", "blocker"))
     if not isinstance(tasks, list) or any(not isinstance(task, str) or not task.strip() for task in tasks):
@@ -169,6 +196,7 @@ def format_preview(checkin, result, mode):
         "unfinished_tasks": tasks,
         "deadline": deadline,
         "blocker": blocker,
+        "blocker_type": read_blocker_type(blocker, result.get("blocker_type")),
     }
 
 
@@ -260,6 +288,7 @@ async def preview_ai(checkin):
             "unfinished_tasks": ["Attach the résumé"],
             "deadline": "tomorrow at noon",
             "blocker": None,
+            "blocker_type": "none",
         }, mode)
     if mode not in {"computer", "live"}:
         raise PreviewDisabled()
