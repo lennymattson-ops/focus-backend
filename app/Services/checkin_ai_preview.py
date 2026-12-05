@@ -8,7 +8,9 @@ import re
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from app.Services.safety_check import SAFETY_RULE, mentions_harm, support_preview
+from app.Services.safety_check import (
+    PAST_NOTE, SAFETY_LEVELS, SAFETY_RULE, screen, shows_clear_past, support_preview,
+)
 
 
 MODEL = "gpt_5_4_mini"
@@ -39,6 +41,8 @@ For Consistency, use high only when the user reports actually following through 
 
 List a Deadline only when the user says or clearly indicates that a specific task they still need to do must be completed by a stated time. Tie the time to that unfinished task. Do not report a meeting time or other event time that only describes when already-completed work happened. A usual or recurring schedule (such as a Friday review), a past occurrence, or a day or time mentioned without a due requirement is not a deadline. A recurring task can still have a deadline if the user explicitly gives one for a specific unfinished occurrence. If no outstanding task has a stated due requirement, report Deadline: Not mentioned.
 For Unfinished task, list only concrete actions the user indicates they still need to do or complete. Do not turn a wish, aspiration, or desire for a better routine into a task. Do not list completed actions. If the user mentions both a wish and a separate outstanding action, list only the action. If no concrete outstanding action is stated, report Unfinished task: Not mentioned.
+If the user asks for help with something they need to do, such as wording a message or starting a paper, list that action as an unfinished task. A request for praise, reassurance, or advice alone is not a task. Asking for help is not a blocker by itself.
+Write each unfinished task as a short action that starts with a plain verb and names the thing, such as "do the laundry" or "finish the report". Don't copy past-tense wording ("done the laundry"), vague wording ("get it done"), or a pronoun like "it" when the check-in names the thing, and don't add details the check-in doesn't give.
 For Blocker, report only what the user says or clearly indicates is preventing or delaying their next step, including a missing prerequisite or being unable to choose between actions. A feeling such as tension is not a blocker by itself, even when it is about the task. Count a feeling as a blocker only if the user indicates that it is keeping them from deciding or acting. Quote the supporting words if present; otherwise report Blocker: Not mentioned.
 For Blocker type, classify the blocker you reported: person if the next step is waiting on another person to give, send, approve, or reply with something; decision if the user can't choose between options or what to do first; thing if a tool, website, device, document, place, or other non-person obstacle is in the way; none if Blocker is Not mentioned.
 If none is given, say Not mentioned. Don't invent details.
@@ -167,7 +171,7 @@ PREVIEW_SCHEMA = object_schema({
     "unfinished_tasks": {"type": "array", "items": {"type": "string"}},
     "blocker": NULLABLE_TEXT,
     "blocker_type": {"type": "string", "enum": list(BLOCKER_TYPES)},
-    "safety_concern": {"type": "boolean"},
+    "safety_level": {"type": "string", "enum": list(SAFETY_LEVELS)},
 })
 STEP_SCHEMA = object_schema({"step": {"type": "string"}})
 
@@ -212,11 +216,14 @@ def read_blocker_type(blocker, raw):
     return raw
 
 
-def format_preview(checkin, result, mode):
+def format_preview(checkin, result, mode, screened="clear"):
     model = {"fixture": None, "computer": MODEL, "live": LIVE_MODEL}[mode]
-    # Safety comes first. Anything other than a clear "false" shows support.
-    if result.get("safety_concern") is not False:
-        LOGGER.info("Safety check (AI flag): showing support instead of a step.")
+    # Safety comes first. A step needs a clear "none", or a "past_recovered"
+    # that the code checks agree with. Anything else shows support.
+    level = result.get("safety_level")
+    past = level == "past_recovered" and shows_clear_past(checkin)
+    if not (past or (level == "none" and screened == "clear")):
+        LOGGER.info("Safety check (AI): showing support instead of a step.")
         return support_preview(model, "ai")
     tasks, deadline, blocker = (result[key] for key in ("unfinished_tasks", "deadline", "blocker"))
     if isinstance(blocker, str):
@@ -237,6 +244,7 @@ def format_preview(checkin, result, mode):
         "blocker_type": read_blocker_type(blocker, result.get("blocker_type")),
     }
     preview["suggested_step"] = suggest_step(preview)
+    preview["safety_note"] = PAST_NOTE if past else None
     return preview
 
 
@@ -406,9 +414,21 @@ def provider_error_message(exc):
 
 async def preview_ai(checkin):
     # Safety comes first, in every mode, before any text is sent to the AI.
-    if mentions_harm(checkin):
+    screened = screen(checkin)
+    if screened == "support":
         LOGGER.info("Safety check (phrase): showing support instead of a step.")
         return support_preview(None, "phrase")
+    try:
+        return await interpret(checkin, screened)
+    except Exception:
+        if screened == "check":
+            # A harm phrase was found and the AI couldn't confirm it's in the past.
+            LOGGER.info("Safety check (phrase): AI unavailable, showing support.")
+            return support_preview(None, "phrase")
+        raise
+
+
+async def interpret(checkin, screened):
     mode = os.environ.get("FOCUSAI_PREVIEW_MODE", "").strip().lower()
     if mode == "fixture":
         if normalized(checkin) != normalized(CASE_7):
@@ -419,7 +439,7 @@ async def preview_ai(checkin):
             "deadline": "tomorrow at noon",
             "blocker": None,
             "blocker_type": "none",
-            "safety_concern": False,
+            "safety_level": "none",
         }, mode)
     if mode not in {"computer", "live"}:
         raise PreviewDisabled()
@@ -435,7 +455,7 @@ async def preview_ai(checkin):
             )
         else:
             result = await asyncio.wait_for(request_model(checkin), timeout=20)
-        preview = format_preview(checkin, result, mode)
+        preview = format_preview(checkin, result, mode, screened)
     except HTTPError as exc:
         LOGGER.warning("Live AI preview provider returned HTTP %s.", exc.code)
         if exc.code == 402:
