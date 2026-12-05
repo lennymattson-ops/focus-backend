@@ -47,7 +47,10 @@ SAFETY_RULE = (
     "For Safety concern, answer true if the check-in mentions any thought, wish, plan, "
     "or past history of harming oneself or anyone else. This includes suicide, self-harm, "
     "not wanting to live, and violence toward others, even if it is indirect, joking, "
-    "or about someone else, such as a friend who is at risk. Otherwise answer false."
+    "or about someone else, such as a friend who is at risk. Everyday figures of speech "
+    "about tasks or feelings, such as \"this report is killing me\", \"I'm dying to finish\", "
+    "or \"I could kill for a coffee\", are not a safety concern by themselves. "
+    "Otherwise answer false."
 )
 
 SUPPORT_MESSAGE = (
