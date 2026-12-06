@@ -5,8 +5,9 @@ from pydantic import BaseModel, Field, StrictStr
 
 from app.Services.checkin_parser import MAX_TEXT_LENGTH, parse_checkin
 from app.Services.checkin_ai_preview import (
-    FixtureInputRequired, PreviewDisabled, PreviewUnavailable, preview_ai,
+    FixtureInputRequired, PreviewDisabled, PreviewUnavailable, preview_ai, safety_gate,
 )
+from app.Services.safety_check import PAST_NOTE, support_preview
 
 router = APIRouter()
 
@@ -25,9 +26,17 @@ def validate_text(text):
 
 
 @router.post("/parse_checkin", tags=["Check-in preview"])
-def preview_checkin(body: CheckInText):
+async def preview_checkin(body: CheckInText):
     validate_text(body.text)
-    return parse_checkin(body.text)
+    # Safety first, as in the AI preview: the phrase check, plus the AI in
+    # live mode. Any harm mention that isn't clearly past gets the support box.
+    gate = await safety_gate(body.text)
+    if gate == "support":
+        return support_preview(None, "safety_gate")
+    result = parse_checkin(body.text)
+    # Clearly past (over a week, recovered): normal suggestions plus the 988 line.
+    result["safety_note"] = PAST_NOTE if gate == "past" else None
+    return result
 
 
 @router.post("/preview_ai_checkin", tags=["Check-in preview"])
