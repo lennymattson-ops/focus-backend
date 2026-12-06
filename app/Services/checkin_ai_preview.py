@@ -9,7 +9,7 @@ from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from app.Services.safety_check import (
-    PAST_NOTE, SAFETY_LEVELS, SAFETY_RULE, screen, shows_clear_past, support_preview,
+    PAST_NOTE, PAST_TIME, SAFETY_LEVELS, SAFETY_RULE, screen, shows_clear_past, support_preview,
 )
 
 
@@ -19,6 +19,14 @@ MODEL = "gpt_5_4_mini"
 LIVE_MODEL = os.environ.get("FOCUSAI_LIVE_MODEL", "").strip() or "openai/gpt-5.4-mini"
 LIVE_URL = "https://api.perplexity.ai/orchestrator/v1/chat/completions"
 LOGGER = logging.getLogger("uvicorn.error")
+# Backup for the Stress / Risk "about now" rule: High can't rest on a quote
+# that is only about the past, unless the quote also says it's still true now.
+RECENT_PAST = re.compile(
+    r"\b(?:yesterday|last (?:night|week|weekend)|earlier this week|the other day)\b", re.IGNORECASE
+)
+NOW_WORDS = re.compile(
+    r"\b(?:still|now|today|tonight|currently|these days|lately|anymore)\b", re.IGNORECASE
+)
 DIMENSIONS = ("motivation", "energy", "consistency", "risk")
 LABELS = ("high", "low", "not set")
 BLOCKER_TYPES = ("person", "decision", "thing", "none")
@@ -35,7 +43,7 @@ For any high or low label, quote the words that support it.
 Don't treat the absence or denial of a low signal as evidence of a high one, or vice versa. If the text only rules out one direction and doesn't affirm the other, use Not set.
 For Motivation, look for a direct report of willingness or reluctance to take action. A wish alone does not establish high or low Motivation, even if the user wishes for more energy, excitement, or drive. If there is no separate evidence of actual willingness or reluctance, leave Motivation Not set.
 For Energy, count the user directly reporting that they currently feel rested as high Energy.
-For Stress / Risk, use high for a direct self-report of current emotional distress or tension, and low for a direct self-report of feeling calm or at ease now. Score the direction of the state the user actually describes. A wish to feel calm, merely denying or downplaying stress, or mentioning a task without describing how it feels does not establish either direction; leave Stress / Risk Not set if that is the only evidence.
+For Stress / Risk, use high for a direct self-report of current emotional distress or tension, and low for a direct self-report of feeling calm or at ease now. Score the direction of the state the user actually describes. A wish to feel calm, merely denying or downplaying stress, or mentioning a task without describing how it feels does not establish either direction; leave Stress / Risk Not set if that is the only evidence. Stress / Risk is about how the user feels now, not a safety rating; safety_level handles any mention of harm. A past event or past feeling (for example "last month was stressful", "I was overwhelmed yesterday", "a few years ago I was suicidal", or "years ago I wanted to hurt someone, but I've worked through it") sets High only if the user also says it still affects them now, such as "I'm still anxious about it". Otherwise leave Stress / Risk Not set, unless another sentence describes their current feelings.
 A wish or hoped-for state alone does not establish the user's current state in either direction. If the user also directly reports how they actually feel or what they actually do, use that self-report for the relevant slider; otherwise leave it Not set.
 For Consistency, use high only when the user reports actually following through on a routine over time. Use low only when the user reports missing or skipping more than one occurrence of that routine, either by giving multiple instances or by explicitly describing repeated misses. A single reported miss is not a pattern: leave Consistency Not set even if the activity is a usual or scheduled routine. A wish to have or stick to a routine, even if phrased as “I wish I could,” also does not establish a pattern. Keep any label scoped to the routine described.
 
@@ -200,6 +208,13 @@ def read_label(checkin, suggestion, dimension):
                 "reason": "The cited sentence did not verify repeated misses of one routine.",
             }
         reason = "Verified a self-report of repeated misses."
+    elif (dimension == "risk" and raw == "high"
+          and (PAST_TIME.search(quoted) or RECENT_PAST.search(quoted))
+          and not NOW_WORDS.search(quoted)):
+        return {
+            "model_label": raw, "label": "not set", "evidence": evidence,
+            "reason": "The cited words describe the past, not how the user feels now.",
+        }
     else:
         reason = None
     return {"model_label": raw, "label": raw, "evidence": evidence, "reason": reason}
