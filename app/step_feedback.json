@@ -1,0 +1,46 @@
+[
+  {
+    "time": "2026-12-12T19:50:26+00:00",
+    "step": "Smallest Step",
+    "step_text": "Gather the laundry into one pile.",
+    "did_it": true,
+    "helped": true,
+    "reasons": [
+      "small_enough"
+    ],
+    "note": null
+  },
+  {
+    "time": "2026-12-12T19:51:38+00:00",
+    "step": "Smallest Step",
+    "step_text": "Pick up one piece of laundry and put it in a pile.",
+    "did_it": true,
+    "helped": false,
+    "reasons": [
+      "too_big"
+    ],
+    "note": null
+  },
+  {
+    "time": "2026-12-12T19:55:33+00:00",
+    "step": "Smallest Step",
+    "step_text": "Pick up one item of laundry and set it next to the washer.",
+    "did_it": true,
+    "helped": false,
+    "reasons": [
+      "too_big"
+    ],
+    "note": null
+  },
+  {
+    "time": "2026-12-12T19:57:19+00:00",
+    "step": "Micro Habit",
+    "step_text": "Pick up one piece of laundry and put it by the washer.",
+    "did_it": false,
+    "helped": null,
+    "reasons": [
+      "not_now"
+    ],
+    "note": null
+  }
+]
