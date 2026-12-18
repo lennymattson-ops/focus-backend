@@ -1,0 +1,74 @@
+[
+  {
+    "name": "Micro Habit",
+    "weight": 0.147,
+    "confidence": 0.0,
+    "fatigue": 0,
+    "skipped": 0,
+    "fatigue_since": null,
+    "skipped_since": null
+  },
+  {
+    "name": "Motivation Boost",
+    "weight": 0.147,
+    "confidence": 0.0,
+    "fatigue": 0,
+    "skipped": 0,
+    "fatigue_since": null,
+    "skipped_since": null
+  },
+  {
+    "name": "Energy Reset",
+    "weight": 0.147,
+    "confidence": 0.0,
+    "fatigue": 0,
+    "skipped": 0,
+    "fatigue_since": null,
+    "skipped_since": null
+  },
+  {
+    "name": "Risk Reduction",
+    "weight": 0.091,
+    "confidence": -0.041,
+    "fatigue": 0,
+    "skipped": 0,
+    "fatigue_since": null,
+    "skipped_since": null
+  },
+  {
+    "name": "Reflection",
+    "weight": 0.147,
+    "confidence": 0.0,
+    "fatigue": 0,
+    "skipped": 0,
+    "fatigue_since": null,
+    "skipped_since": null
+  },
+  {
+    "name": "Planning",
+    "weight": 0.094,
+    "confidence": -0.045,
+    "fatigue": 0,
+    "skipped": 0,
+    "fatigue_since": null,
+    "skipped_since": null
+  },
+  {
+    "name": "Request Prerequisite",
+    "weight": 0.147,
+    "confidence": 0.0,
+    "fatigue": 0,
+    "skipped": 0,
+    "fatigue_since": null,
+    "skipped_since": null
+  },
+  {
+    "name": "Smallest Step",
+    "weight": 0.081,
+    "confidence": -0.119,
+    "fatigue": 1,
+    "skipped": 0,
+    "fatigue_since": "2026-12-18T19:04:19+00:00",
+    "skipped_since": null
+  }
+]

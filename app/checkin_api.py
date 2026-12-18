@@ -1,21 +1,22 @@
-"""FastAPI entry point for a read-only brain dump preview."""
+"""FastAPI routes for the check-in: the AI reading, the next step, and Did it / Skipped."""
 
 from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field, StrictBool, StrictStr
 
-from app.Services.checkin_parser import MAX_TEXT_LENGTH, parse_checkin
 from app.Services.checkin_ai_preview import (
     FixtureInputRequired, PreviewDisabled, PreviewUnavailable, preview_ai, safety_gate,
 )
-from app.Services.safety_check import PAST_NOTE, support_preview
+from app.Services.safety_check import support_preview
 from app.Services.step_feedback import (
     MAX_NOTE_LENGTH, MAX_STEP_TEXT_LENGTH, REASONS, STEP_NAMES, clean_situations, reason_group,
     record_feedback,
 )
 
 router = APIRouter()
+# Longest check-in accepted (it used to come from the rule-based parser).
+MAX_TEXT_LENGTH = 4000
 
 
 class CheckInText(BaseModel):
@@ -31,20 +32,6 @@ def validate_text(text):
         raise HTTPException(422, "Enter a check-in before parsing.")
 
 
-@router.post("/parse_checkin", tags=["Check-in preview"])
-async def preview_checkin(body: CheckInText):
-    validate_text(body.text)
-    # Safety first, as in the AI preview: the phrase check, plus the AI in
-    # live mode. Any harm mention that isn't clearly past gets the support box.
-    gate = await safety_gate(body.text)
-    if gate == "support":
-        return support_preview(None, "safety_gate")
-    result = parse_checkin(body.text)
-    # Clearly past (over a week, recovered): normal suggestions plus the 988 line.
-    result["safety_note"] = PAST_NOTE if gate == "past" else None
-    return result
-
-
 @router.post("/preview_ai_checkin", tags=["Check-in preview"])
 async def preview_ai_checkin(body: CheckInText, response: Response):
     """Return an interpretation for debugging only. Does not save a check-in."""
@@ -55,9 +42,9 @@ async def preview_ai_checkin(body: CheckInText, response: Response):
     except FixtureInputRequired:
         raise HTTPException(422, "Demo mode accepts only the fictional Case 7 résumé example.") from None
     except PreviewDisabled:
-        raise HTTPException(503, "AI preview is disabled. The rules parser is still available.") from None
+        raise HTTPException(503, "AI preview is disabled. Please try again.") from None
     except PreviewUnavailable:
-        raise HTTPException(502, "AI preview did not complete. The rules parser is still available.") from None
+        raise HTTPException(502, "AI preview did not complete. Please try again.") from None
 
 
 class StepFeedback(BaseModel):
