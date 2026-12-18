@@ -246,6 +246,7 @@ def drift_aware_score(
     intervention: Dict,
     drift: Dict,
     analysis: Dict = None,
+    situation_scores: Dict[str, float] = None,
 ):
     """
     Final ranking score.
@@ -323,9 +324,24 @@ def drift_aware_score(
     # -------------------------------------------------
     # Phase 13.2
     # Context Learning Memory
+    #
+    # The check-in passes situation_scores learned from
+    # its own Did it answers (step_feedback.py), and then
+    # context_memory.json is not read. The Loop and
+    # Optimize pages pass nothing, so they keep using
+    # context_memory.json exactly as before.
     # -------------------------------------------------
 
-    if analysis:
+    if situation_scores is not None:
+
+        score += (
+            situation_scores.get(
+                intervention["name"],
+                0
+            ) * 0.10
+        )
+
+    elif analysis:
 
         risks = analysis.get(
             "risks",
@@ -436,6 +452,7 @@ def select_intervention(
     drift: Dict,
     analysis: Dict = None,
     exploration_rate: float = 0.15,
+    situation_scores: Dict[str, float] = None,
 ):
     """
     Selection Engine
@@ -453,7 +470,8 @@ def select_intervention(
             drift_aware_score(
                 intervention,
                 drift,
-                analysis
+                analysis,
+                situation_scores
             )
         )
         for intervention in interventions

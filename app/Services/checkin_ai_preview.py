@@ -282,7 +282,9 @@ def suggest_step(preview):
     try:
         from app.Services.decision_engine import analyze_behavioral_state
         from app.Services.optimization_engine import select_intervention
-        from app.Services.step_feedback import load_learned_interventions, recent_feedback
+        from app.Services.step_feedback import (
+            load_learned_interventions, recent_feedback, situation_scores, situation_summary,
+        )
 
         state = {name: LABEL_VALUES[preview["sliders"][name]["label"]] for name in DIMENSIONS}
         analysis = analyze_behavioral_state(
@@ -290,11 +292,14 @@ def suggest_step(preview):
             blocker_type=preview["blocker_type"],
             has_task=bool(preview["unfinished_tasks"]),
         )
-        # The learned numbers from Did it / Skipped feedback, no drift history,
-        # and no random exploration, so the same check-in and the same
-        # feedback always give the same step. Nothing is saved here.
+        # The learned numbers from Did it / Skipped feedback, what was learned
+        # in this check-in's situations, no drift history, and no random
+        # exploration, so the same check-in and the same feedback always give
+        # the same step. context_memory.json (the Loop page's store) isn't
+        # read here. Nothing is saved here.
         choice = select_intervention(
-            load_learned_interventions(), {}, analysis, exploration_rate=0
+            load_learned_interventions(), {}, analysis, exploration_rate=0,
+            situation_scores=situation_scores(analysis["risks"]),
         )
         if not choice:
             return None
@@ -304,6 +309,7 @@ def suggest_step(preview):
             "based_on": analysis["risks"],
             "personal": None,
             "past_feedback": recent_feedback(choice["name"]),
+            "learned_here": situation_summary(choice["name"], analysis["risks"]),
         }
     except Exception:
         LOGGER.warning("Suggested step could not be computed; showing the interpretation only.")

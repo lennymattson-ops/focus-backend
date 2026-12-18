@@ -11,6 +11,7 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
+from app.Services.decision_engine import BLOCKER_SITUATIONS
 from app.Services.interventions import INTERVENTIONS
 from app.Services.optimization_engine import update_intervention_weights
 
@@ -44,6 +45,16 @@ MAX_NOTE_LENGTH = 200
 MAX_STEP_TEXT_LENGTH = 240
 LEARNED_FIELDS = ("weight", "confidence", "fatigue", "skipped")
 STEP_NAMES = {item["name"] for item in INTERVENTIONS}
+
+# The eight situation names decision_engine can give a check-in. Each answer
+# saves the ones its step was based on, so the check-in learns which step
+# works in which situation.
+SITUATIONS = (
+    "Low motivation", "Low energy", "Inconsistent behavior", "High risk",
+    *BLOCKER_SITUATIONS.values(), "Clear task",
+)
+SITUATION_WINDOW = 20    # Look at the last 20 Did it answers per step and situation.
+SITUATION_MIN_TRIES = 2  # A situation counts only after 2 Did it answers.
 
 _lock = threading.Lock()
 
@@ -84,6 +95,48 @@ def load_learned_interventions():
     return steps
 
 
+def clean_situations(situations):
+    """Keep only known situation names, once each, in their original order."""
+    kept = []
+    for name in situations or []:
+        if name in SITUATIONS and name not in kept:
+            kept.append(name)
+    return kept
+
+
+def situation_tries(step_name, situation):
+    """Helped and Didn't help counts for one step type in one situation.
+    Skipped answers aren't tries: only steps the person did teach whether
+    a step works. Answers saved before situations existed are left out."""
+    records = [
+        r for r in read_json(FEEDBACK_FILE, [])
+        if isinstance(r, dict) and r.get("step") == step_name and r.get("did_it") is True
+        and situation in (r.get("situations") or [])
+    ][-SITUATION_WINDOW:]
+    helped = sum(1 for r in records if r.get("helped") is True)
+    return {"situation": situation, "helped": helped, "not_helped": len(records) - helped,
+            "tries": len(records), "counts": len(records) >= SITUATION_MIN_TRIES}
+
+
+def situation_summary(step_name, situations):
+    """What has been learned for this step in each of this check-in's situations."""
+    return [situation_tries(step_name, name) for name in clean_situations(situations)]
+
+
+def situation_scores(situations):
+    """For each step type, the average situation score (-1 to +1) over this
+    check-in's situations that count. Steps with none that count get 0.
+    The ranking multiplies this by 0.10."""
+    scores = {}
+    for step_name in STEP_NAMES:
+        counted = [
+            (t["helped"] - t["not_helped"]) / t["tries"]
+            for t in situation_summary(step_name, situations) if t["counts"]
+        ]
+        scores[step_name] = sum(counted) / len(counted) if counted else 0
+    return scores
+
+
 def recent_feedback(step_name, limit=3):
     """The last few answers on this step type, for the step-wording AI."""
     records = [r for r in read_json(FEEDBACK_FILE, []) if isinstance(r, dict) and r.get("step") == step_name]
@@ -100,7 +153,7 @@ def recent_feedback(step_name, limit=3):
     return recent
 
 
-def record_feedback(step_name, did_it, helped, reasons, note, step_text=None):
+def record_feedback(step_name, did_it, helped, reasons, note, step_text=None, situations=None):
     """Save one answer and update the learned weights. Returns the step's new numbers."""
     group = reason_group(did_it, helped)
     with _lock:
@@ -131,6 +184,7 @@ def record_feedback(step_name, did_it, helped, reasons, note, step_text=None):
             "helped": helped,
             "reasons": reasons,
             "note": note,
+            "situations": clean_situations(situations),
         })
         write_json(FEEDBACK_FILE, records)
     step = next(s for s in after if s["name"] == step_name)

@@ -11,7 +11,8 @@ from app.Services.checkin_ai_preview import (
 )
 from app.Services.safety_check import PAST_NOTE, support_preview
 from app.Services.step_feedback import (
-    MAX_NOTE_LENGTH, MAX_STEP_TEXT_LENGTH, REASONS, STEP_NAMES, reason_group, record_feedback,
+    MAX_NOTE_LENGTH, MAX_STEP_TEXT_LENGTH, REASONS, STEP_NAMES, clean_situations, reason_group,
+    record_feedback,
 )
 
 router = APIRouter()
@@ -66,6 +67,7 @@ class StepFeedback(BaseModel):
     reasons: List[StrictStr] = []
     note: Optional[StrictStr] = None
     step_text: Optional[StrictStr] = None  # The wording the person saw.
+    situations: List[StrictStr] = []  # The step's "Based on" list.
 
 
 @router.post("/step_feedback", tags=["Check-in preview"])
@@ -90,5 +92,8 @@ async def step_feedback(body: StepFeedback):
     if body.did_it and not body.reasons and not note:
         raise HTTPException(422, "Choose at least one reason or write a note.")
     step_text = " ".join((body.step_text or "").split())[:MAX_STEP_TEXT_LENGTH] or None
-    learned = record_feedback(body.step_name, body.did_it, body.helped, body.reasons, note, step_text)
-    return {"saved": True, "step": body.step_name, "learned": learned}
+    # Unknown situation names are dropped, not refused.
+    situations = clean_situations(body.situations)
+    learned = record_feedback(body.step_name, body.did_it, body.helped, body.reasons, note, step_text,
+                              situations)
+    return {"saved": True, "step": body.step_name, "learned": learned, "situations": situations}
