@@ -82,12 +82,12 @@ Rules:
 - If a thing (a site, tool, device, or document) is the blocker, give one different route to the same task, such as another browser or device, or one way to get ready so the task is quick once it works. Retrying the same thing, or only noting the problem, doesn't count.
 - Don't add a backup plan ("if that doesn't work..."); one step only.
 - Use only details stated in the check-in. Don't add names, contact methods, apps, deadlines, fees, places, or rules it doesn't give. Repeating a stated name or deadline is fine, and so is an everyday alternative like another browser or device.
-- If Energy is low, make the step especially small and low effort.
+- If Energy is low, make the step especially small and low effort, but still a real action on the task.
 - Don't give options, a list, a multi-step plan, or only a tip for managing feelings.
 - Don't mention work the person says is already done, and don't address other people's feelings.
 - Don't diagnose or give medical advice.
 - Past feedback on this step type (newest last) shows a step this person was shown and how it went. Use the newest feedback:
-  - Didn't help because it was too big, or they were still stuck: give a clearly smaller, easier first action than the step shown. Don't repeat it.
+  - Didn't help because it was too big, or they were still stuck: give a smaller, easier first action than the step shown. Don't repeat it. It must still be a real action on the task itself: open, find, write, or send one specific thing. Holding, touching, looking at, or thinking about something doesn't count. If the step shown was already that small (like opening one file or writing one line), don't make it smaller; make it easier another way, such as naming exactly which thing to open or where to start, using only details from the check-in.
   - Didn't help because it didn't fit or the timing was bad: take a different angle on this check-in than the step shown.
   - Helped: a similar kind of step is fine.
   - Skipped: don't take that as a judgment of the step.

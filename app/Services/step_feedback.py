@@ -8,7 +8,7 @@ suggestion uses what was learned. One local person for now.
 import json
 import os
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from app.Services.decision_engine import BLOCKER_SITUATIONS
@@ -44,6 +44,10 @@ REASONS = {
 MAX_NOTE_LENGTH = 200
 MAX_STEP_TEXT_LENGTH = 240
 LEARNED_FIELDS = ("weight", "confidence", "fatigue", "skipped")
+# Fatigue and the skip count wear off by 1 point per full day since each last
+# changed. The "_since" field saved with each one is when it last changed.
+WEAR_OFF = {"fatigue": "fatigue_since", "skipped": "skipped_since"}
+WEAR_OFF_TIME = timedelta(days=1)
 STEP_NAMES = {item["name"] for item in INTERVENTIONS}
 
 # The eight situation names decision_engine can give a check-in. Each answer
@@ -79,18 +83,39 @@ def write_json(path, data):
     os.replace(temp, path)
 
 
-def load_learned_interventions():
+def parse_time(value):
+    """A saved time with its time zone, or None."""
+    try:
+        moment = datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
+    return moment if moment.tzinfo else None
+
+
+def load_learned_interventions(now=None):
     """The step list with learned numbers. Names, descriptions, and tags
-    always come from interventions.py; only the four learned numbers are kept."""
+    always come from interventions.py; only the learned numbers are kept.
+    Fatigue and the skip count each wear off by 1 point per full day."""
+    now = now or datetime.now(timezone.utc)
     saved = read_json(LEARNED_FILE, [])
     learned = {item.get("name"): item for item in saved if isinstance(item, dict)}
     steps = []
     for item in INTERVENTIONS:
         step = dict(item)
+        saved_step = learned.get(item["name"], {})
         for field in LEARNED_FIELDS:
-            value = learned.get(item["name"], {}).get(field)
+            value = saved_step.get(field)
             if isinstance(value, (int, float)) and not isinstance(value, bool):
                 step[field] = value
+        for field, since_field in WEAR_OFF.items():
+            since = parse_time(saved_step.get(since_field))
+            if since and step.get(field, 0) > 0 and now > since:
+                days = (now - since) // WEAR_OFF_TIME
+                if days:
+                    step[field] = max(0, step[field] - days)
+                    since += days * WEAR_OFF_TIME  # Keep the part-day toward the next point.
+            # Older files have no "_since" time; the count starts at the next change.
+            step[since_field] = since.isoformat(timespec="seconds") if since and step.get(field) else None
         steps.append(step)
     return steps
 
@@ -170,8 +195,18 @@ def record_feedback(step_name, did_it, helped, reasons, note, step_text=None, si
             for step in after:
                 if step["name"] == step_name:
                     step["fatigue"] = fatigue_before
+        stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        old = {s["name"]: s for s in before}
+        for step in after:
+            for field, since_field in WEAR_OFF.items():
+                if not step.get(field):
+                    step[since_field] = None
+                elif step.get(field) != old[step["name"]].get(field, 0):
+                    step[since_field] = stamp  # It changed now, so the day count starts now.
         write_json(LEARNED_FILE, [
-            {"name": s["name"], **{field: s.get(field, 0) for field in LEARNED_FIELDS}} for s in after
+            {"name": s["name"], **{field: s.get(field, 0) for field in LEARNED_FIELDS},
+             **{since_field: s.get(since_field) for since_field in WEAR_OFF.values()}}
+            for s in after
         ])
         records = read_json(FEEDBACK_FILE, [])
         if not isinstance(records, list):

@@ -30,6 +30,18 @@ TASK_SITUATION_TAGS = {
 
 TASK_SITUATION_BONUS = 0.35
 
+# Backup step for each task situation, used when the main step is
+# set aside (fatigue). Smaller than the main bonus, so the main step
+# wins until it has been set aside.
+TASK_SITUATION_BACKUPS = {
+    "Clear task": "Risk Reduction",
+    "Waiting on someone": "Planning",
+    "Can't choose a task": "Smallest Step",
+    "Blocked by a thing": "Planning",
+}
+
+TASK_BACKUP_BONUS = 0.05
+
 
 def update_intervention_weights(
     interventions: List[Dict],
@@ -409,6 +421,12 @@ def drift_aware_score(
         for situation, tag in TASK_SITUATION_TAGS.items():
             if situation in risks and tag in tags:
                 score += TASK_SITUATION_BONUS
+            if (
+                situation in risks
+                and TASK_SITUATION_BACKUPS.get(situation)
+                == intervention["name"]
+            ):
+                score += TASK_BACKUP_BONUS
     # -------------------------
     # Drift Bonuses
     # -------------------------
