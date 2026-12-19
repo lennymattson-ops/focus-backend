@@ -1,11 +1,6 @@
 from typing import List, Dict
-from app.Services.context_memory import (
-    get_context_score,
-    get_context_learning_score  
-    )
 import random
 
-from app.Services.drift_detector import detect_behavioral_drift
 # ---------------------------------------------------------
 # Phase 10.8
 # Starvation Protection
@@ -337,11 +332,8 @@ def drift_aware_score(
     # Phase 13.2
     # Context Learning Memory
     #
-    # The check-in passes situation_scores learned from
-    # its own Did it answers (step_feedback.py), and then
-    # context_memory.json is not read. The Loop and
-    # Optimize pages pass nothing, so they keep using
-    # context_memory.json exactly as before.
+    # What the check-in learned in its own situations
+    # from Did it answers (step_feedback.py).
     # -------------------------------------------------
 
     if situation_scores is not None:
@@ -352,26 +344,6 @@ def drift_aware_score(
                 0
             ) * 0.10
         )
-
-    elif analysis:
-
-        risks = analysis.get(
-            "risks",
-            []
-        )
-
-        for risk in risks:
-
-            context_score = (
-                get_context_score(
-                    risk,
-                    intervention["name"]
-                )
-            )
-
-            score += (
-                context_score * 0.10
-            )
 
     # -------------------------------------------------
     # Phase 12.0
@@ -516,61 +488,3 @@ def select_intervention(
             )
 
     return scored[0][0]
-
-def optimize(
-    interventions: List[Dict],
-    effectiveness_history: Dict[str, float],
-    full_history: List[Dict] = None,
-    decision_analysis: Dict = None,
-):
-    """
-    Phase 13.4 Optimization Pipeline
-    """
-
-    if decision_analysis:
-
-        risks = decision_analysis.get(
-            "risks",
-            []
-        )
-
-        enriched = []
-
-        for intervention in interventions:
-
-            context_learning_score = (
-                get_context_learning_score(
-                    risks,
-                    intervention["name"]
-                )
-            )
-
-            enriched.append({
-                **intervention,
-                "context_learning_score":
-                    context_learning_score
-            })
-
-        interventions = enriched
-
-    updated = update_intervention_weights(
-        interventions,
-        effectiveness_history,
-    )
-
-    drift = detect_behavioral_drift(
-        full_history or []
-    )
-
-    best = select_intervention(
-        updated,
-        drift,
-        decision_analysis,
-    )
-
-    return {
-        "updated_interventions": updated,
-        "selected_intervention": best,
-        "effectiveness_history": effectiveness_history,
-        "drift": drift,
-    }
