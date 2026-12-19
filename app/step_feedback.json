@@ -68,5 +68,61 @@
     "situations": [
       "Clear task"
     ]
+  },
+  {
+    "time": "2026-12-18T20:12:30+00:00",
+    "step": "Risk Reduction",
+    "step_text": "Lift the hood and make sure the car is parked safely with the engine off before you check anything else.",
+    "did_it": true,
+    "helped": true,
+    "reasons": [
+      "got_unstuck"
+    ],
+    "note": "what is the next step",
+    "situations": [
+      "Blocked by a thing"
+    ]
+  },
+  {
+    "time": "2026-12-19T15:45:45+00:00",
+    "step": "Risk Reduction",
+    "step_text": "Search the receipts folder, inbox, and downloads for the expense report receipts so you can pull them together in one place.",
+    "did_it": true,
+    "helped": true,
+    "reasons": [
+      "small_enough"
+    ],
+    "note": null,
+    "situations": [
+      "Blocked by a thing"
+    ]
+  },
+  {
+    "time": "2026-12-19T15:48:19+00:00",
+    "step": "Risk Reduction",
+    "step_text": "Put your phone on do not disturb and have the dentist’s number ready before you make the call.",
+    "did_it": false,
+    "helped": null,
+    "reasons": [
+      "not_now"
+    ],
+    "note": null,
+    "situations": [
+      "Clear task"
+    ]
+  },
+  {
+    "time": "2026-12-19T15:59:56+00:00",
+    "step": "Smallest Step",
+    "step_text": "Open the exact tax form or tax return file you will work on next.",
+    "did_it": true,
+    "helped": false,
+    "reasons": [
+      "too_big"
+    ],
+    "note": null,
+    "situations": [
+      "Clear task"
+    ]
   }
 ]
