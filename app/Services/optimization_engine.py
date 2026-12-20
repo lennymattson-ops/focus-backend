@@ -21,6 +21,7 @@ TASK_SITUATION_TAGS = {
     "Can't choose a task": "task_choice",
     "Blocked by a thing": "blocker_workaround",
     "Clear task": "task_start",
+    "Don't know how": "know_how",
 }
 
 TASK_SITUATION_BONUS = 0.35
@@ -33,6 +34,7 @@ TASK_SITUATION_BACKUPS = {
     "Waiting on someone": "Planning",
     "Can't choose a task": "Smallest Step",
     "Blocked by a thing": "Planning",
+    "Don't know how": "Planning",
 }
 
 TASK_BACKUP_BONUS = 0.05

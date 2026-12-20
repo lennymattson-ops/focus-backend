@@ -45,7 +45,7 @@ INTERVENTIONS = [
         "name": "Smallest Step",
         "description": "Do the first small, concrete action on the task, like opening the email or file.",
         "weight": 0.25,
-        "tags": ["task_start"],
+        "tags": ["task_start", "know_how"],
     },
 ]
 

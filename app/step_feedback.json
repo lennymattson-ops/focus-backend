@@ -1,0 +1,16 @@
+[
+  {
+    "time": "2026-12-19T19:33:11+00:00",
+    "step": "Smallest Step",
+    "step_text": "Open the Department of Inland Revenue liquor registration page and begin the new-business registration form for your bar.",
+    "did_it": true,
+    "helped": true,
+    "reasons": [
+      "fit_needs"
+    ],
+    "note": null,
+    "situations": [
+      "Don't know how"
+    ]
+  }
+]

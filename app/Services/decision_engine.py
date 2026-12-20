@@ -3,6 +3,7 @@ BLOCKER_SITUATIONS = {
     "person": "Waiting on someone",
     "decision": "Can't choose a task",
     "thing": "Blocked by a thing",
+    "know_how": "Don't know how",
 }
 
 
